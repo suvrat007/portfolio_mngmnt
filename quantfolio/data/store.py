@@ -33,6 +33,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..config import CACHE_STALENESS_DAYS, SETTLEMENT_UTC_HOUR
+from .calendar import expected_sessions
 from .types import PriceFetch
 
 __all__ = ["METADATA_COLUMNS", "VALUE_COLUMNS", "PriceStore", "StoreStats"]
@@ -138,12 +140,13 @@ class PriceStore:
         # A session fetched on its own date is still trading: the bar is
         # provisional and will move. Caching it as settled EOD is how a
         # number silently changes between two page loads.
-        # Only the newest bar can still be trading. A historical session is
-        # settled regardless of when we happened to ingest it.
+        # Only the newest bar can still be trading, and only if we fetched it
+        # before that session settled. Comparing dates alone would mark a bar
+        # captured hours after the close as provisional.
         sessions = pd.DatetimeIndex(payload.index).date
         newest = sessions.max() if len(sessions) else None
         payload["_provisional"] = (
-            (sessions == newest) & (newest >= ingest_date)
+            (sessions == newest) & is_provisional(newest, fetch.fetched_at)
             if newest is not None else False)
         payload.to_parquet(raw_path)
 
@@ -190,6 +193,8 @@ class PriceStore:
         idx = pd.DatetimeIndex(bars.index)
         if idx.min() > pd.Timestamp(start) + pd.Timedelta(days=7):
             return None                      # cache starts too late to cover the window
+        if _sessions_missing_at_end(idx.max().date(), end):
+            return None                      # cache stops short of the window
 
         window = bars.loc[str(start):str(end)]
         if window.empty:
@@ -237,6 +242,36 @@ class PriceStore:
         path = self.manifests / f"{run_id}.json"
         path.write_text(json.dumps(manifest, indent=2, default=str), encoding="utf-8")
         return path
+
+
+def is_provisional(session: dt.date, fetched_at: dt.datetime) -> bool:
+    """True when `session` had not settled by the time we fetched it."""
+    settles = dt.datetime.combine(session, dt.time(SETTLEMENT_UTC_HOUR),
+                                  tzinfo=dt.UTC)
+    moment = fetched_at
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=dt.UTC)
+    return moment < settles
+
+
+def _sessions_missing_at_end(cache_end: dt.date, wanted_end: dt.date) -> bool:
+    """Whether trading sessions exist between the cache's last bar and the end
+    of the requested window.
+
+    Without this the cache is only ever checked for starting early enough, so a
+    seeded or previously-populated lake would serve the same window forever and
+    never pick up a new session.
+    """
+    if cache_end >= wanted_end:
+        return False
+
+    sessions, mode = expected_sessions(cache_end + dt.timedelta(days=1),
+                                       wanted_end)
+    if sessions is not None and mode.exact:
+        # Exact answer: are there sessions we do not have?
+        return len(sessions) > 0
+    # No calendar: fall back to tolerating a long weekend or holiday cluster.
+    return (wanted_end - cache_end).days > CACHE_STALENESS_DAYS
 
 
 def _upsert(existing: pd.DataFrame | None,

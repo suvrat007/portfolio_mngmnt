@@ -23,6 +23,11 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.11", "3.12"]
 
+    # `shell: python {0}` writes the script to a temp file and runs it from
+    # there, so sys.path[0] is the temp dir and the repo is not importable.
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+
     steps:
       - uses: actions/checkout@v4
 

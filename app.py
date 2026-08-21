@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import html
+from pathlib import Path
 
 import numpy as np
 import streamlit as st
@@ -33,9 +34,13 @@ from quantfolio.data import (
     parse_tickers,
 )
 
+_FAVICON = Path(__file__).resolve().parent / "assets" / "favicon.png"
+
 st.set_page_config(
     page_title="Portfolio Risk Analytics",
-    page_icon="📊",
+    # A generated mark rather than an emoji: the default chart glyph renders in
+    # full colour and reads louder than anything on the page.
+    page_icon=str(_FAVICON) if _FAVICON.exists() else "•",
     layout="wide",
     initial_sidebar_state="expanded",
 )

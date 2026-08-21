@@ -315,17 +315,18 @@ def test_reingest_reports_no_false_restatements(tmp_path):
 def test_adjusted_for_survives_the_round_trip(tmp_path):
     """Losing this on a cache hit silently reintroduced double-adjustment."""
     store = PriceStore(tmp_path, seed=False)
-    store.write(make_fetch(make_bars(n=100),
-                           adjusted_for=frozenset({"split"})))
-    loaded = store.load("TEST.NS", dt.date(2024, 1, 1), dt.date(2025, 12, 31))
+    bars = make_bars(n=100)
+    store.write(make_fetch(bars, adjusted_for=frozenset({"split"})))
+    loaded = store.load("TEST.NS", bars.index[0].date(), bars.index[-1].date())
     assert loaded is not None
     assert loaded.adjusted_for == frozenset({"split"})
 
 
 def test_load_returns_only_value_columns(tmp_path):
     store = PriceStore(tmp_path, seed=False)
-    store.write(make_fetch(make_bars(n=100)))
-    loaded = store.load("TEST.NS", dt.date(2024, 1, 1), dt.date(2025, 12, 31))
+    bars = make_bars(n=100)
+    store.write(make_fetch(bars))
+    loaded = store.load("TEST.NS", bars.index[0].date(), bars.index[-1].date())
     assert set(loaded.bars.columns) == {"open", "high", "low", "close", "volume"}
 
 
@@ -354,3 +355,41 @@ def test_manifest_is_written(tmp_path):
     store = PriceStore(tmp_path, seed=False)
     path = store.write_manifest("abc123", {"run_id": "abc123", "rows": 10})
     assert path.exists() and "abc123" in path.read_text(encoding="utf-8")
+
+
+def test_load_misses_when_cache_stops_short(tmp_path):
+    """A cache that starts early enough but ends before the requested window
+    must not be served: without this check a seeded lake would keep returning
+    the same stale window forever and never pick up a new session."""
+    store = PriceStore(tmp_path, seed=False)
+    bars = make_bars(n=100, start="2024-01-01")
+    store.write(make_fetch(bars))
+
+    last = bars.index[-1].date()
+    assert store.load("TEST.NS", bars.index[0].date(), last) is not None
+    assert store.load("TEST.NS", bars.index[0].date(),
+                      last + dt.timedelta(days=60)) is None
+
+
+def test_weekend_does_not_invalidate_the_cache(tmp_path):
+    """The counterpart: no trading sessions were missed, so no refetch."""
+    store = PriceStore(tmp_path, seed=False)
+    bars = make_bars(n=100, start="2024-01-01")
+    store.write(make_fetch(bars))
+
+    friday = bars.index[-1].date()
+    assert friday.weekday() == 4, "fixture should end on a Friday"
+    for extra in (1, 2):          # Saturday, Sunday
+        assert store.load("TEST.NS", bars.index[0].date(),
+                          friday + dt.timedelta(days=extra)) is not None
+
+
+def test_provisional_depends_on_settlement_not_calendar_date(tmp_path):
+    """A bar fetched after the exchange settled is final, even though the fetch
+    shares a calendar date with the session."""
+    from quantfolio.data.store import is_provisional
+    session = dt.date(2026, 8, 21)
+    mid = dt.datetime(2026, 8, 21, 8, 0, tzinfo=dt.UTC)   # 13:30 IST
+    after = dt.datetime(2026, 8, 21, 14, 0, tzinfo=dt.UTC)  # 19:30 IST
+    assert is_provisional(session, mid)
+    assert not is_provisional(session, after)

@@ -60,12 +60,21 @@
   margin-bottom: .9rem;
   border-bottom: 1px solid var(--border);
 }
+/* Hairline-bordered surface, like every other chip on the page. The saturated
+   blue gradient it replaced was the loudest element in the sidebar and the only
+   thing not built from the theme's own tokens. */
 .qf-brand-mark {
   width: 30px; height: 30px; flex: 0 0 30px;
-  border-radius: 8px;
-  background: linear-gradient(140deg, #3987e5 0%, #1c5cab 100%);
+  border-radius: 9px;
+  background: var(--card);
+  border: 1px solid var(--border);
   display: grid; place-items: center;
-  color: #fff;
+  color: var(--ink-secondary);
+  transition: color .16s ease, border-color .16s ease;
+}
+.qf-brand:hover .qf-brand-mark {
+  color: var(--accent);
+  border-color: var(--border-strong);
 }
 .qf-brand-text { line-height: 1.15; }
 .qf-brand-name { font-size: .875rem; font-weight: 650; color: var(--ink); }

@@ -130,5 +130,15 @@ DEFAULT_VAR_CONFIDENCE: Final[float] = 0.95
 DEFAULT_N_PORTFOLIOS: Final[int] = 5_000
 DEFAULT_SEED: Final[int] = 20_260_808
 
+#: NSE closes 15:30 IST, which is 10:00 UTC. A session is treated as settled
+#: an hour after that. Before it, the day's bar is still moving and must not be
+#: cached as final -- a date-only rule would call a bar captured at 21:00 IST
+#: provisional purely because it shares a calendar date with the fetch.
+SETTLEMENT_UTC_HOUR: Final[int] = 11
+
+#: Calendar days of staleness tolerated before the cache is considered not to
+#: cover the requested window. Only used when the exchange calendar is absent.
+CACHE_STALENESS_DAYS: Final[int] = 5
+
 #: Minimum observations before the analytics are worth showing at all.
 MIN_OBSERVATIONS: Final[int] = 60

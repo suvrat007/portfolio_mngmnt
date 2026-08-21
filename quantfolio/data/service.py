@@ -18,7 +18,7 @@ from ..config import BENCHMARKS, MIN_OBSERVATIONS
 from .adjust import adjusted_close
 from .contracts import panel_truncation, validate
 from .providers import ProviderError, get_provider
-from .store import PriceStore
+from .store import PriceStore, is_provisional
 from .types import DataIssue, MarketData, PriceFetch, QualityReport, Severity, Vintage
 
 __all__ = ["DEFAULT_STORE_ROOT", "load_market_data"]
@@ -169,8 +169,10 @@ def load_market_data(
 
     fetched_at = max((f.fetched_at for f in fetches.values()),
                      default=dt.datetime.now(dt.UTC))
+    # Same rule the store uses when deciding what to cache -- one definition,
+    # or the badge and the cache disagree about whether a bar has settled.
     last_session = panel.index[-1].date()
-    provisional = last_session >= fetched_at.date()
+    provisional = is_provisional(last_session, fetched_at)
     if provisional:
         issues.append(DataIssue(
             "market data",
