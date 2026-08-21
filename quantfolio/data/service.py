@@ -8,6 +8,7 @@ never a traceback in the render path.
 from __future__ import annotations
 
 import datetime as dt
+import os
 import uuid
 
 import pandas as pd
@@ -22,7 +23,9 @@ from .types import DataIssue, MarketData, PriceFetch, QualityReport, Severity, V
 
 __all__ = ["DEFAULT_STORE_ROOT", "load_market_data"]
 
-DEFAULT_STORE_ROOT = ".data"
+#: Where the parquet lake lives. Overridable so a deployment can point it at
+#: writable scratch space (Cloud Run and friends allow /tmp only).
+DEFAULT_STORE_ROOT = os.environ.get("QUANTFOLIO_DATA_DIR", ".data")
 
 
 def _gather(symbols: list[str], start: dt.date, end: dt.date, provider_name: str,
@@ -89,6 +92,10 @@ def load_market_data(
 
     store = PriceStore(store_root)
     issues: list[DataIssue] = []
+    if not store.writable:
+        issues.append(DataIssue(
+            "cache", "price cache is unavailable on this filesystem, so every "
+                     "render refetches from the provider", Severity.INFO))
     all_symbols = [*wanted, benchmark_symbol]
 
     fetches, from_cache, _source = _gather(
@@ -180,7 +187,7 @@ def load_market_data(
         provisional=provisional,
     )
 
-    store.write_manifest(run_id, {
+    manifest = {
         "run_id": run_id,
         "requested": {"tickers": wanted, "benchmark": benchmark_label,
                       "start": start, "end": end, "as_of": as_of},
@@ -196,7 +203,8 @@ def load_market_data(
                         for c in r.checks] for s, r in quality.items()},
         "issues": [{"symbol": i.symbol, "severity": i.severity.value,
                     "reason": i.reason} for i in issues],
-    })
+    }
+    store.write_manifest(run_id, manifest)
 
     return MarketData(
         prices=prices,

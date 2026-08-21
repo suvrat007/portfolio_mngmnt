@@ -272,7 +272,7 @@ def test_coverage_tolerates_holiday_length_gaps():
 # --------------------------------------------------------------------------- #
 
 def test_write_is_idempotent(tmp_path):
-    store = PriceStore(tmp_path)
+    store = PriceStore(tmp_path, seed=False)
     fetch = make_fetch(make_bars(n=100))
 
     store.write(fetch)
@@ -284,7 +284,7 @@ def test_write_is_idempotent(tmp_path):
 
 
 def test_upsert_merges_new_sessions(tmp_path):
-    store = PriceStore(tmp_path)
+    store = PriceStore(tmp_path, seed=False)
     bars = make_bars(n=100)
     store.write(make_fetch(bars.iloc[:60]))
     store.write(make_fetch(bars.iloc[40:]))
@@ -294,7 +294,7 @@ def test_upsert_merges_new_sessions(tmp_path):
 def test_restatement_is_detected(tmp_path):
     """A value that moves on a date we already stored is a vendor
     restatement, and the manifest has to record that it happened."""
-    store = PriceStore(tmp_path)
+    store = PriceStore(tmp_path, seed=False)
     bars = make_bars(n=100)
     store.write(make_fetch(bars))
 
@@ -306,7 +306,7 @@ def test_restatement_is_detected(tmp_path):
 
 
 def test_reingest_reports_no_false_restatements(tmp_path):
-    store = PriceStore(tmp_path)
+    store = PriceStore(tmp_path, seed=False)
     fetch = make_fetch(make_bars(n=100))
     store.write(fetch)
     assert store.write(fetch).rows_changed == 0
@@ -314,7 +314,7 @@ def test_reingest_reports_no_false_restatements(tmp_path):
 
 def test_adjusted_for_survives_the_round_trip(tmp_path):
     """Losing this on a cache hit silently reintroduced double-adjustment."""
-    store = PriceStore(tmp_path)
+    store = PriceStore(tmp_path, seed=False)
     store.write(make_fetch(make_bars(n=100),
                            adjusted_for=frozenset({"split"})))
     loaded = store.load("TEST.NS", dt.date(2024, 1, 1), dt.date(2025, 12, 31))
@@ -323,14 +323,14 @@ def test_adjusted_for_survives_the_round_trip(tmp_path):
 
 
 def test_load_returns_only_value_columns(tmp_path):
-    store = PriceStore(tmp_path)
+    store = PriceStore(tmp_path, seed=False)
     store.write(make_fetch(make_bars(n=100)))
     loaded = store.load("TEST.NS", dt.date(2024, 1, 1), dt.date(2025, 12, 31))
     assert set(loaded.bars.columns) == {"open", "high", "low", "close", "volume"}
 
 
 def test_load_misses_when_cache_starts_too_late(tmp_path):
-    store = PriceStore(tmp_path)
+    store = PriceStore(tmp_path, seed=False)
     store.write(make_fetch(make_bars(n=100, start="2024-06-01")))
     assert store.load("TEST.NS", dt.date(2020, 1, 1), dt.date(2025, 1, 1)) is None
 
@@ -338,7 +338,7 @@ def test_load_misses_when_cache_starts_too_late(tmp_path):
 def test_raw_partitions_are_immutable(tmp_path):
     """Raw is the replay log: a second ingest on another date must not
     overwrite what the first one recorded."""
-    store = PriceStore(tmp_path)
+    store = PriceStore(tmp_path, seed=False)
     bars = make_bars(n=100)
     store.write(make_fetch(bars))
 
@@ -351,6 +351,6 @@ def test_raw_partitions_are_immutable(tmp_path):
 
 
 def test_manifest_is_written(tmp_path):
-    store = PriceStore(tmp_path)
+    store = PriceStore(tmp_path, seed=False)
     path = store.write_manifest("abc123", {"run_id": "abc123", "rows": 10})
     assert path.exists() and "abc123" in path.read_text(encoding="utf-8")

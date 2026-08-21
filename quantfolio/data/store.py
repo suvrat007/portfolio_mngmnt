@@ -27,6 +27,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,6 +44,12 @@ METADATA_COLUMNS = ("_ingested_at", "_source", "_adjusted_for",
                     "_provisional")
 
 VALUE_COLUMNS = ("open", "high", "low", "close", "volume")
+
+#: Committed parquet for the default universe. A hosted demo whose provider is
+#: rate-limited (Yahoo throttles datacenter IPs) would otherwise show an empty
+#: page; seeding gives it real, dated data to render while still refetching
+#: anything newer. The UI reports the vintage either way, so nothing is hidden.
+SEED_DIR = Path(__file__).resolve().parents[2] / "sample_data"
 
 
 @dataclass
@@ -61,14 +68,48 @@ class StoreStats:
 class PriceStore:
     """Filesystem-backed price lake."""
 
-    def __init__(self, root: str | Path = ".data") -> None:
+    def __init__(self, root: str | Path = ".data", seed: bool = True) -> None:
         self.root = Path(root)
         self.raw = self.root / "raw"
         self.curated = self.root / "curated"
         self.manifests = self.root / "manifests"
-        for d in (self.raw, self.curated / "prices",
-                  self.curated / "actions", self.manifests):
-            d.mkdir(parents=True, exist_ok=True)
+
+        # Hosted platforms frequently mount a read-only filesystem (Cloud Run
+        # is read-only outside /tmp; several PaaS images likewise). The cache is
+        # an optimisation, not a requirement, so an unwritable root disables it
+        # rather than taking the whole page down with a traceback.
+        self.writable = True
+        self.disabled_reason = ""
+        try:
+            for d in (self.raw, self.curated / "prices",
+                      self.curated / "actions", self.manifests):
+                d.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            self.writable = False
+            self.disabled_reason = str(exc)
+
+        self.seeded = False
+        if self.writable and seed:
+            self.seeded = self._seed_from(SEED_DIR)
+
+    def _seed_from(self, seed_dir: Path) -> bool:
+        """Copy bundled sample data in, but only into an empty lake.
+
+        Never overwrites: a real fetch always outranks the sample, and a
+        returning user keeps whatever their own runs produced.
+        """
+        prices = self.curated / "prices"
+        if not seed_dir.is_dir() or any(prices.glob("*.parquet")):
+            return False
+        try:
+            for sub_dir in ("prices", "actions"):
+                src = seed_dir / sub_dir
+                if src.is_dir():
+                    shutil.copytree(src, self.curated / sub_dir,
+                                    dirs_exist_ok=True)
+            return True
+        except OSError:
+            return False
 
     # -- paths ------------------------------------------------------------- #
     def _raw_path(self, source: str, symbol: str, ingest_date: dt.date) -> Path:
@@ -85,6 +126,8 @@ class PriceStore:
     # -- write ------------------------------------------------------------- #
     def write(self, fetch: PriceFetch) -> StoreStats:
         """Land one fetch: immutable raw partition, then idempotent upsert."""
+        if not self.writable:
+            return StoreStats(fetch.symbol, len(fetch.bars), 0, 0, 0, "", "")
         ingest_date = fetch.fetched_at.date()
         raw_path = self._raw_path(fetch.source, fetch.symbol, ingest_date)
 
@@ -124,6 +167,8 @@ class PriceStore:
 
     # -- read -------------------------------------------------------------- #
     def read_prices(self, symbol: str) -> pd.DataFrame | None:
+        if not self.writable:
+            return None
         p = self._prices_path(symbol)
         return pd.read_parquet(p) if p.exists() else None
 
@@ -186,7 +231,9 @@ class PriceStore:
         return pd.DatetimeIndex(bars.index).max().date()
 
     # -- lineage ----------------------------------------------------------- #
-    def write_manifest(self, run_id: str, manifest: dict) -> Path:
+    def write_manifest(self, run_id: str, manifest: dict) -> Path | None:
+        if not self.writable:
+            return None
         path = self.manifests / f"{run_id}.json"
         path.write_text(json.dumps(manifest, indent=2, default=str), encoding="utf-8")
         return path

@@ -30,6 +30,11 @@ python cpp/build.py --check    # what would it use?
 python cpp/build.py            # build it
 ```
 
+**Deploying it?** See [docs/deployment.md](docs/deployment.md). Short version:
+Streamlit Community Cloud for a free public link, or the included `Dockerfile`
+on any container host if you want the C++ core live too. Not Vercel — Streamlit
+needs a persistent WebSocket, which serverless does not provide.
+
 ---
 
 ## What's on the page
