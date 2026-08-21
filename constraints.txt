@@ -1,0 +1,16 @@
+# Exact versions this project was last verified against.
+#
+#     pip install -r requirements.txt -c constraints.txt
+#
+# requirements.txt states what the code needs; this states what was actually
+# tested. For anything that produces a number someone relies on, those are
+# two different questions.
+streamlit==1.60.0
+plotly==6.9.0
+pandas==3.0.5
+numpy==2.1.1
+yfinance==1.5.2
+pyarrow==24.0.0
+exchange_calendars==4.13.2
+scipy==1.16.1
+pytest==9.1.1

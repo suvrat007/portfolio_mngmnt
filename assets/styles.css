@@ -1,0 +1,335 @@
+/* Dashboard chassis: near-black plane, hairline cards, tight typography.
+   Scoped to Streamlit's stable data-testid hooks; a missed selector degrades
+   to the plain dark theme rather than to something broken. */
+
+:root {
+  --page:            #09090b;
+  --card:            #111113;
+  --card-hover:      #16161a;
+  --inset:           #0d0d0f;
+  --sidebar:         #0b0b0d;
+
+  --border:          #232326;
+  --border-strong:   #2e2e33;
+
+  --ink:             #fafafa;
+  --ink-secondary:   #a1a1aa;
+  --ink-muted:       #71717a;
+
+  --good:            #0ca30c;
+  --critical:        #d03b3b;
+  --accent:          #3987e5;
+
+  --radius:          14px;
+  --radius-sm:       10px;
+
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono",
+          Consolas, monospace;
+}
+
+/* --- plane ---------------------------------------------------------------- */
+
+.stApp { background: var(--page); font-family: var(--font); }
+
+[data-testid="stHeader"] { background: transparent; height: 0; }
+[data-testid="stToolbar"] { right: 12px; }
+#MainMenu, footer, [data-testid="stStatusWidget"] { visibility: hidden; }
+[data-testid="stAppDeployButton"],
+[data-testid="stDecoration"] { display: none !important; }
+
+[data-testid="stMainBlockContainer"] {
+  padding: 1.4rem 1.8rem 4rem;
+  max-width: 1600px;
+}
+
+/* --- sidebar -------------------------------------------------------------- */
+
+[data-testid="stSidebar"] {
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+}
+[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+  padding: 1.1rem 1.05rem 3rem;
+}
+
+.qf-brand {
+  display: flex; align-items: center; gap: .62rem;
+  padding: .1rem 0 1.05rem;
+  margin-bottom: .9rem;
+  border-bottom: 1px solid var(--border);
+}
+.qf-brand-mark {
+  width: 30px; height: 30px; flex: 0 0 30px;
+  border-radius: 8px;
+  background: linear-gradient(140deg, #3987e5 0%, #1c5cab 100%);
+  display: grid; place-items: center;
+  color: #fff;
+}
+.qf-brand-text { line-height: 1.15; }
+.qf-brand-name { font-size: .875rem; font-weight: 650; color: var(--ink); }
+.qf-brand-sub  { font-size: .688rem; color: var(--ink-muted); }
+
+/* Sidebar group label */
+.qf-group {
+  display: flex; align-items: center; gap: .4rem;
+  font-size: .688rem; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--ink-muted);
+  margin: 1.15rem 0 .35rem;
+}
+.qf-group:first-of-type { margin-top: .2rem; }
+
+/* --- page header ---------------------------------------------------------- */
+
+.qf-header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 1rem; flex-wrap: wrap;
+  margin: 0 0 1.15rem;
+}
+/* Streamlit's `h1` rule out-specifies a bare class, hence element + class. */
+.qf-header h1.qf-title {
+  font-size: 1.5rem; font-weight: 660; color: var(--ink);
+  letter-spacing: -.018em;
+  margin: 0; padding: 0; line-height: 1.2;
+}
+.qf-subtitle { font-size: .8125rem; color: var(--ink-muted); margin-top: .18rem; }
+.qf-header-right { display: flex; align-items: center; gap: .5rem; }
+
+.qf-pill {
+  display: inline-flex; align-items: center; gap: .42rem;
+  padding: .4rem .72rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: .75rem; color: var(--ink-secondary);
+  white-space: nowrap;
+}
+.qf-pill svg { opacity: .75; }
+.qf-pill.is-live { color: var(--ink); }
+.qf-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--good); flex: 0 0 6px;
+}
+.qf-dot.is-fallback { background: var(--ink-muted); }
+
+/* --- section heading ------------------------------------------------------ */
+
+.qf-section {
+  display: flex; align-items: baseline; gap: .6rem;
+  margin: 1.9rem 0 .8rem;
+}
+.qf-section-index {
+  font-size: .688rem; font-weight: 600; color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: .1rem .38rem;
+}
+.qf-section-title {
+  font-size: 1.0rem; font-weight: 620; color: var(--ink);
+  letter-spacing: -.012em;
+}
+.qf-section-note { font-size: .75rem; color: var(--ink-muted); margin-left: auto; }
+
+/* --- cards ---------------------------------------------------------------- */
+
+/* Streamlit's bordered container is the card shell. */
+[data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"]) {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+div[data-testid="stVerticalBlockBorderWrapper"] {
+  background: var(--card);
+  border-color: var(--border) !important;
+  border-radius: var(--radius) !important;
+}
+
+.qf-card-head { margin-bottom: .35rem; }
+.qf-card-title {
+  display: flex; align-items: center; gap: .42rem;
+  font-size: .8125rem; font-weight: 580; color: var(--ink);
+}
+.qf-card-title svg { color: var(--ink-muted); flex: 0 0 auto; }
+.qf-card-sub {
+  font-size: .719rem; color: var(--ink-muted);
+  margin-top: .18rem; line-height: 1.45;
+}
+
+/* --- metric card ---------------------------------------------------------- */
+
+.qf-metric {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: .9rem 1rem 1rem;
+  height: 100%;
+  display: flex; flex-direction: column; gap: .05rem;
+  transition: border-color .16s ease, background .16s ease;
+}
+.qf-metric:hover { border-color: var(--border-strong); background: var(--card-hover); }
+
+.qf-metric-label {
+  display: flex; align-items: center; gap: .4rem;
+  font-size: .75rem; color: var(--ink-muted); font-weight: 500;
+  margin-bottom: .55rem;
+}
+.qf-metric-label svg { flex: 0 0 auto; opacity: .9; }
+
+.qf-metric-value {
+  /* Proportional figures: tabular digits look loose at display sizes. */
+  font-size: 1.75rem; font-weight: 660; color: var(--ink);
+  letter-spacing: -.028em; line-height: 1.1;
+}
+.qf-metric-value.is-tight { font-size: 1.5rem; }
+
+.qf-metric-foot {
+  display: flex; align-items: center; gap: .3rem;
+  font-size: .719rem; color: var(--ink-muted);
+  margin-top: .45rem; line-height: 1.35;
+}
+.qf-delta { display: inline-flex; align-items: center; gap: .18rem; font-weight: 560; }
+.qf-delta.is-up   { color: var(--good); }
+.qf-delta.is-down { color: var(--critical); }
+.qf-delta.is-flat { color: var(--ink-muted); }
+
+/* --- inline note / empty state ------------------------------------------- */
+
+.qf-note {
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  padding: .7rem .85rem;
+  font-size: .8125rem; color: var(--ink-secondary);
+  line-height: 1.55;
+}
+.qf-note.is-warn { border-left-color: #fab219; }
+.qf-note strong { color: var(--ink); font-weight: 600; }
+
+.qf-empty {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding: 3.2rem 2rem; text-align: center;
+}
+.qf-empty h3 { font-size: 1rem; color: var(--ink); margin: .8rem 0 .3rem; font-weight: 600; }
+.qf-empty p  { font-size: .8125rem; color: var(--ink-muted); margin: 0; }
+
+/* --- widgets -------------------------------------------------------------- */
+
+[data-testid="stSidebar"] label,
+[data-testid="stWidgetLabel"] label p {
+  font-size: .75rem !important;
+  color: var(--ink-secondary) !important;
+  font-weight: 500 !important;
+}
+
+[data-testid="stSidebar"] input,
+[data-testid="stSidebar"] textarea,
+[data-testid="stSidebar"] [data-baseweb="select"] > div {
+  background: var(--inset) !important;
+  border-color: var(--border) !important;
+  border-radius: var(--radius-sm) !important;
+  font-size: .8125rem !important;
+  color: var(--ink) !important;
+}
+[data-testid="stSidebar"] textarea { font-family: var(--mono) !important; }
+
+[data-testid="stSidebar"] input:focus,
+[data-testid="stSidebar"] textarea:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 1px rgba(57, 135, 229, .35) !important;
+}
+
+.stButton > button {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--ink-secondary);
+  font-size: .75rem; font-weight: 540;
+  padding: .34rem .7rem;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.stButton > button:hover {
+  background: var(--card-hover); border-color: var(--border-strong); color: var(--ink);
+}
+.stButton > button[kind="primary"] {
+  background: var(--accent); border-color: var(--accent); color: #fff;
+}
+.stButton > button[kind="primary"]:hover { background: #2a78d6; border-color: #2a78d6; }
+
+/* Weight rows: keep the number inputs compact so many holdings still fit. */
+.qf-weight-row [data-testid="stNumberInput"] input { font-family: var(--mono) !important; }
+[data-testid="stSidebar"] [data-testid="stNumberInput"] button { display: none; }
+
+/* --- expander (table twins) ---------------------------------------------- */
+
+[data-testid="stExpander"] details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  overflow: hidden;
+}
+[data-testid="stExpander"] summary {
+  font-size: .719rem !important;
+  color: var(--ink-muted) !important;
+  padding: .42rem .7rem !important;
+}
+[data-testid="stExpander"] summary:hover { color: var(--ink-secondary) !important; }
+
+/* --- dataframes ----------------------------------------------------------- */
+
+[data-testid="stDataFrame"] { font-variant-numeric: tabular-nums; }
+[data-testid="stDataFrame"] [role="columnheader"] {
+  background: var(--inset) !important;
+  color: var(--ink-muted) !important;
+  font-weight: 560 !important;
+}
+
+/* --- tabs ----------------------------------------------------------------- */
+
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+  gap: .28rem; background: transparent; border-bottom: 1px solid var(--border);
+}
+[data-testid="stTabs"] [data-baseweb="tab"] {
+  height: 34px; padding: 0 .72rem;
+  font-size: .781rem; color: var(--ink-muted);
+  background: transparent; border-radius: 8px 8px 0 0;
+}
+[data-testid="stTabs"] [aria-selected="true"] { color: var(--ink) !important; }
+[data-testid="stTabs"] [data-baseweb="tab-highlight"] { background: var(--accent); }
+
+/* --- plotly --------------------------------------------------------------- */
+
+.js-plotly-plot .plotly .modebar { background: transparent !important; }
+.js-plotly-plot .plotly .modebar-btn path { fill: var(--ink-muted) !important; }
+.js-plotly-plot .plotly .modebar-btn:hover path { fill: var(--ink) !important; }
+
+/* --- divider -------------------------------------------------------------- */
+
+hr, [data-testid="stDivider"] hr {
+  border-color: var(--border) !important;
+  margin: .55rem 0 !important;
+}
+
+/* --- scrollbars ----------------------------------------------------------- */
+
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #27272a; border-radius: 999px; border: 2px solid var(--page);
+}
+::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+
+/* --- narrow viewports ----------------------------------------------------- */
+
+@media (max-width: 900px) {
+  [data-testid="stMainBlockContainer"] { padding: 1rem .9rem 3rem; }
+  .qf-metric-value { font-size: 1.5rem; }
+  .qf-header { flex-direction: column; align-items: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

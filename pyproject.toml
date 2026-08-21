@@ -1,0 +1,41 @@
+[project]
+name = "quantfolio"
+version = "1.0.0"
+description = "Portfolio risk and mean-variance analytics for NSE equities"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+exclude = [".data", "__pycache__", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = [
+    "E501",    # line length is handled by the formatter
+    "B008",    # Streamlit's API is full of calls in defaults
+    "RUF001",  # the docs use en dashes and other typographic characters
+    "RUF002",
+    "RUF003",
+    # str+Enum is deliberate: `.value` has to stay JSON-serialisable for the
+    # run manifests, and StrEnum would change how members compare.
+    "UP042",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# engine.py binds the kernel names onto module globals at import time
+# (see _rebind), so a static reader cannot see them.
+"quantfolio/engine.py" = ["F822"]
+# "ProgramFiles(x86)" is the real Windows variable name; capitalising it is wrong.
+"cpp/build.py" = ["SIM112"]
+# Tests reach into private helpers on purpose -- projections and the FISTA
+# driver are the things most worth pinning, and they are not public API.
+"tests/*" = ["E402", "SLF001"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::FutureWarning",
+]

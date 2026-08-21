@@ -1,0 +1,104 @@
+name: CI
+
+# The native parity tests skip on any machine without a 64-bit C++ toolchain,
+# which is most development machines. This is where they actually run.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} · py${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Report the toolchain
+        run: python cpp/build.py --check
+
+      - name: Build the native core
+        run: python cpp/build.py
+
+      - name: Fail if the native core did not build
+        # Without this the native parity tests would silently skip and the job
+        # would pass green having tested nothing extra.
+        shell: python {0}
+        run: |
+          import sys
+          from quantfolio import engine
+          if "native" not in engine.available_backends():
+              sys.exit(f"native backend unavailable: {engine.describe().detail}")
+          print(engine.describe().version)
+
+      - name: Tests (native backend)
+        env:
+          QUANTFOLIO_ENGINE: native
+        run: python -m pytest tests -q
+
+      - name: Tests (NumPy backend)
+        env:
+          QUANTFOLIO_ENGINE: numpy
+        run: python -m pytest tests -q
+
+      - name: Smoke-test the page without a network
+        # AppTest renders the real script. The data layer must degrade to its
+        # empty state rather than raising when the provider is unreachable.
+        env:
+          QUANTFOLIO_ENGINE: numpy
+        shell: python {0}
+        run: |
+          from streamlit.testing.v1 import AppTest
+          at = AppTest.from_file("app.py", default_timeout=300)
+          at.run()
+          assert not at.exception, [e.value for e in at.exception]
+          print(f"rendered: {len(at.get('plotly_chart'))} charts, "
+                f"{len(at.dataframe)} tables")
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check quantfolio app.py tests cpp/build.py
+      # No `ruff format --check`. Several files carry deliberate alignment the
+      # formatter would flatten -- the ctypes signature table, the comment
+      # columns in the result dataclasses. Lint rules are enforced; layout is
+      # left to the author.
+
+  cpp-warnings:
+    name: C++ builds warning-free
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile every translation unit with -Werror
+        run: |
+          for f in cpp/*.cpp; do
+            echo "== $f"
+            g++ -std=c++17 -O2 -Wall -Wextra -Werror -Icpp -fsyntax-only "$f"
+          done

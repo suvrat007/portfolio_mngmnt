@@ -1,0 +1,220 @@
+"""A small local parquet lake: raw -> curated, with idempotent writes.
+
+Layout (medallion, scaled down to a laptop but the same shape as a real one):
+
+    .data/
+      raw/<source>/<symbol>/<ingest_date>.parquet   immutable, append-only
+      curated/prices/<symbol>.parquet               as-traded OHLCV, upserted
+      curated/actions/<symbol>.parquet              corporate actions, upserted
+      manifests/<run_id>.json                       lineage for one run
+
+Two properties matter more than the file format:
+
+* **Raw is immutable.** It is the replay log. If a vendor restates a price,
+  yesterday's partition still holds what we were told yesterday, so the change
+  is a diff rather than an invisible rewrite.
+* **Curated writes are idempotent.** Upsert keyed on session_date, fresh data
+  wins. Re-running a day twice is a no-op, not a double-count -- the property
+  every scheduled pipeline needs in order to be safely retryable.
+
+Partitioning is by symbol here because the local dataset is small. At real
+volume you would partition curated by (exchange, session_date) so a backfill
+rewrites one date partition instead of every instrument file.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+
+from .types import PriceFetch
+
+__all__ = ["METADATA_COLUMNS", "VALUE_COLUMNS", "PriceStore", "StoreStats"]
+
+#: Provenance carried alongside every curated row. Kept in curated (not only
+#: raw) so a cache hit can restore how the data was sourced -- without it the
+#: adjustment layer cannot know what the vendor had already applied.
+METADATA_COLUMNS = ("_ingested_at", "_source", "_adjusted_for",
+                    "_provisional")
+
+VALUE_COLUMNS = ("open", "high", "low", "close", "volume")
+
+
+@dataclass
+class StoreStats:
+    """What one write did. Persisted in the run manifest."""
+
+    symbol: str
+    rows_in: int
+    rows_written: int
+    rows_existing: int
+    rows_changed: int
+    raw_path: str
+    content_hash: str
+
+
+class PriceStore:
+    """Filesystem-backed price lake."""
+
+    def __init__(self, root: str | Path = ".data") -> None:
+        self.root = Path(root)
+        self.raw = self.root / "raw"
+        self.curated = self.root / "curated"
+        self.manifests = self.root / "manifests"
+        for d in (self.raw, self.curated / "prices",
+                  self.curated / "actions", self.manifests):
+            d.mkdir(parents=True, exist_ok=True)
+
+    # -- paths ------------------------------------------------------------- #
+    def _raw_path(self, source: str, symbol: str, ingest_date: dt.date) -> Path:
+        p = self.raw / source / symbol
+        p.mkdir(parents=True, exist_ok=True)
+        return p / f"{ingest_date:%Y-%m-%d}.parquet"
+
+    def _prices_path(self, symbol: str) -> Path:
+        return self.curated / "prices" / f"{symbol}.parquet"
+
+    def _actions_path(self, symbol: str) -> Path:
+        return self.curated / "actions" / f"{symbol}.parquet"
+
+    # -- write ------------------------------------------------------------- #
+    def write(self, fetch: PriceFetch) -> StoreStats:
+        """Land one fetch: immutable raw partition, then idempotent upsert."""
+        ingest_date = fetch.fetched_at.date()
+        raw_path = self._raw_path(fetch.source, fetch.symbol, ingest_date)
+
+        payload = fetch.bars.copy()
+        payload["_ingested_at"] = fetch.fetched_at
+        payload["_source"] = fetch.source
+        payload["_adjusted_for"] = ",".join(sorted(fetch.adjusted_for))
+        # A session fetched on its own date is still trading: the bar is
+        # provisional and will move. Caching it as settled EOD is how a
+        # number silently changes between two page loads.
+        # Only the newest bar can still be trading. A historical session is
+        # settled regardless of when we happened to ingest it.
+        sessions = pd.DatetimeIndex(payload.index).date
+        newest = sessions.max() if len(sessions) else None
+        payload["_provisional"] = (
+            (sessions == newest) & (newest >= ingest_date)
+            if newest is not None else False)
+        payload.to_parquet(raw_path)
+
+        content_hash = hashlib.sha256(
+            pd.util.hash_pandas_object(fetch.bars, index=True).values.tobytes()
+        ).hexdigest()[:16]
+
+        existing = self.read_prices(fetch.symbol)
+        rows_existing = len(existing) if existing is not None else 0
+
+        merged, changed = _upsert(existing, payload)
+        merged.to_parquet(self._prices_path(fetch.symbol))
+
+        if fetch.actions is not None and not fetch.actions.empty:
+            prev_actions = self.read_actions(fetch.symbol)
+            merged_actions, _ = _upsert(prev_actions, fetch.actions)
+            merged_actions.to_parquet(self._actions_path(fetch.symbol))
+
+        return StoreStats(fetch.symbol, len(fetch.bars), len(merged),
+                          rows_existing, changed, str(raw_path), content_hash)
+
+    # -- read -------------------------------------------------------------- #
+    def read_prices(self, symbol: str) -> pd.DataFrame | None:
+        p = self._prices_path(symbol)
+        return pd.read_parquet(p) if p.exists() else None
+
+    def read_actions(self, symbol: str) -> pd.DataFrame | None:
+        p = self._actions_path(symbol)
+        return pd.read_parquet(p) if p.exists() else None
+
+    def load(self, symbol: str, start: dt.date, end: dt.date) -> PriceFetch | None:
+        """Serve a window from curated, or None if not fully covered.
+
+        Deliberately strict: a partial cache hit returns None and triggers a
+        refetch, rather than quietly serving a short window that the UI would
+        then label with the user's requested range.
+        """
+        bars = self.read_prices(symbol)
+        if bars is None or bars.empty:
+            return None
+
+        idx = pd.DatetimeIndex(bars.index)
+        if idx.min() > pd.Timestamp(start) + pd.Timedelta(days=7):
+            return None                      # cache starts too late to cover the window
+
+        window = bars.loc[str(start):str(end)]
+        if window.empty:
+            return None
+
+        # Drop any provisional bar that has since settled -- it was captured
+        # mid-session and is now wrong. Returning None forces a refetch of the
+        # tail rather than serving a stale partial print as final.
+        prov = window.get("_provisional")
+        if prov is not None and bool(prov.iloc[-1]):
+            last_session = pd.DatetimeIndex(window.index)[-1].date()
+            if last_session < dt.date.today():
+                return None
+
+        actions = self.read_actions(symbol)
+        if actions is None:
+            actions = pd.DataFrame(columns=["dividend", "split_ratio"],
+                                   index=pd.DatetimeIndex([], name="ex_date"))
+
+        ingested = bars.get("_ingested_at")
+        fetched_at = (pd.Timestamp(ingested.max()).to_pydatetime()
+                      if ingested is not None and len(ingested)
+                      else dt.datetime.now(dt.UTC))
+        source = str(bars["_source"].iloc[-1]) if "_source" in bars else "cache"
+
+        flag = window.get("_adjusted_for")
+        adjusted_for = frozenset(
+            t for t in str(flag.iloc[-1]).split(",") if t
+        ) if flag is not None and len(flag) else frozenset()
+
+        cols = [c for c in VALUE_COLUMNS if c in window.columns]
+        return PriceFetch(symbol, source, fetched_at, window[cols], actions,
+                          adjusted_for)
+
+    def freshest_session(self, symbol: str) -> dt.date | None:
+        bars = self.read_prices(symbol)
+        if bars is None or bars.empty:
+            return None
+        return pd.DatetimeIndex(bars.index).max().date()
+
+    # -- lineage ----------------------------------------------------------- #
+    def write_manifest(self, run_id: str, manifest: dict) -> Path:
+        path = self.manifests / f"{run_id}.json"
+        path.write_text(json.dumps(manifest, indent=2, default=str), encoding="utf-8")
+        return path
+
+
+def _upsert(existing: pd.DataFrame | None,
+            fresh: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """Merge on the index, fresh wins. Returns (merged, rows_changed)."""
+    fresh = fresh[~fresh.index.duplicated(keep="last")].sort_index()
+    if existing is None or existing.empty:
+        return fresh, 0
+
+    existing = existing[~existing.index.duplicated(keep="last")].sort_index()
+    shared = existing.index.intersection(fresh.index)
+
+    changed = 0
+    if len(shared):
+        # Compare values only. `_ingested_at` differs on every write, so
+        # including provenance would report the whole overlap as restated.
+        cols = [c for c in fresh.columns
+                if c in existing.columns and c not in METADATA_COLUMNS]
+        if cols:
+            a = existing.loc[shared, cols]
+            b = fresh.loc[shared, cols]
+            # A value that moved on a date we already stored is a vendor
+            # restatement -- counted so the manifest records it.
+            changed = int((~((a == b) | (a.isna() & b.isna()))).any(axis=1).sum())
+
+    keep = existing.drop(index=shared, errors="ignore")
+    merged = pd.concat([keep, fresh]).sort_index()
+    return merged[~merged.index.duplicated(keep="last")], changed

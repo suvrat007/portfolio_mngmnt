@@ -1,0 +1,17 @@
+# Runtime
+streamlit>=1.40,<2
+plotly>=6.0
+pandas>=2.2
+numpy>=1.26
+yfinance>=0.2.40
+pyarrow>=14.0            # parquet engine for the local price store
+
+# Exchange calendar for NSE session-coverage checks. Optional: without it the
+# coverage gate degrades from "which sessions are missing" to "is there an
+# implausibly long gap", which still catches a vendor outage.
+exchange_calendars>=4.5
+
+# Dev / test only. SciPy is used by the tests to cross-check the optimisers
+# against SLSQP, an independent method; the app itself never imports it.
+pytest>=8.0
+scipy>=1.11

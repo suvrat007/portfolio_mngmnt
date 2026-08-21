@@ -1,0 +1,15 @@
+# Resolved before any CSS runs, so the app never flashes light on load.
+# assets/styles.css handles the chassis details this block can't express.
+[theme]
+base = "dark"
+primaryColor = "#3987e5"
+backgroundColor = "#09090b"
+secondaryBackgroundColor = "#111113"
+textColor = "#fafafa"
+font = "sans serif"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false
