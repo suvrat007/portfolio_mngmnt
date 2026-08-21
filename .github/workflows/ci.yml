@@ -48,15 +48,9 @@ jobs:
         run: python cpp/build.py
 
       - name: Fail if the native core did not build
-        # Without this the native parity tests would silently skip and the job
-        # would pass green having tested nothing extra.
-        shell: python {0}
-        run: |
-          import sys
-          from quantfolio import engine
-          if "native" not in engine.available_backends():
-              sys.exit(f"native backend unavailable: {engine.describe().detail}")
-          print(engine.describe().version)
+        # A real script rather than an inline one: it runs identically on a
+        # developer machine, which an inline `shell: python {0}` block does not.
+        run: python scripts/check_native.py
 
       - name: Tests (native backend)
         env:
@@ -68,19 +62,12 @@ jobs:
           QUANTFOLIO_ENGINE: numpy
         run: python -m pytest tests -q
 
-      - name: Smoke-test the page without a network
-        # AppTest renders the real script. The data layer must degrade to its
-        # empty state rather than raising when the provider is unreachable.
+      - name: Smoke-test the page
+        # Renders the real script. Prints what it produced either way -- a bare
+        # assert reports that something broke but never what.
         env:
           QUANTFOLIO_ENGINE: numpy
-        shell: python {0}
-        run: |
-          from streamlit.testing.v1 import AppTest
-          at = AppTest.from_file("app.py", default_timeout=300)
-          at.run()
-          assert not at.exception, [e.value for e in at.exception]
-          print(f"rendered: {len(at.get('plotly_chart'))} charts, "
-                f"{len(at.dataframe)} tables")
+        run: python scripts/smoke_render.py
 
   lint:
     runs-on: ubuntu-latest
@@ -90,7 +77,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install ruff
-      - run: ruff check quantfolio app.py tests cpp/build.py
+      - run: ruff check quantfolio app.py tests scripts cpp/build.py assets/make_favicon.py
       # No `ruff format --check`. Several files carry deliberate alignment the
       # formatter would flatten -- the ctypes signature table, the comment
       # columns in the result dataclasses. Lint rules are enforced; layout is
