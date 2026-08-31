@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from quantfolio.analytics import RebalanceMode, _portfolio_path, compute
+from quantfolio.analytics import RebalanceMode, compute, portfolio_path
 from quantfolio.data.types import MarketData, Vintage
 
 SEED = 20260808
@@ -135,7 +135,7 @@ def test_daily_rebalance_equals_the_matrix_product(market):
     it exactly, or the two definitions have diverged."""
     R = market.returns_matrix()
     w = np.full(N_ASSETS, 1.0 / N_ASSETS)
-    path, _ = _portfolio_path(R, w, market.returns.index,
+    path, _ = portfolio_path(R, w, market.returns.index,
                               RebalanceMode.DAILY, 0.0)
     np.testing.assert_allclose(path, R @ w, rtol=1e-12, atol=1e-15)
 
@@ -144,9 +144,9 @@ def test_buy_and_hold_differs_from_daily(market):
     """The gap this whole feature exists to expose."""
     R = market.returns_matrix()
     w = np.full(N_ASSETS, 1.0 / N_ASSETS)
-    bh, t_bh = _portfolio_path(R, w, market.returns.index,
+    bh, t_bh = portfolio_path(R, w, market.returns.index,
                                RebalanceMode.BUY_HOLD, 0.0)
-    daily, t_daily = _portfolio_path(R, w, market.returns.index,
+    daily, t_daily = portfolio_path(R, w, market.returns.index,
                                      RebalanceMode.DAILY, 0.0)
 
     assert t_bh == 0.0
@@ -159,8 +159,8 @@ def test_costs_only_reduce_return(market):
     w = np.full(N_ASSETS, 1.0 / N_ASSETS)
     for mode in (RebalanceMode.MONTHLY, RebalanceMode.QUARTERLY,
                  RebalanceMode.DAILY):
-        free, _ = _portfolio_path(R, w, market.returns.index, mode, 0.0)
-        costed, _ = _portfolio_path(R, w, market.returns.index, mode, 15.0)
+        free, _ = portfolio_path(R, w, market.returns.index, mode, 0.0)
+        costed, _ = portfolio_path(R, w, market.returns.index, mode, 15.0)
         assert np.prod(1 + costed) < np.prod(1 + free)
 
 
@@ -169,7 +169,7 @@ def test_turnover_ordering_is_sane(market):
     R = market.returns_matrix()
     w = np.full(N_ASSETS, 1.0 / N_ASSETS)
     turnovers = {
-        mode: _portfolio_path(R, w, market.returns.index, mode, 0.0)[1]
+        mode: portfolio_path(R, w, market.returns.index, mode, 0.0)[1]
         for mode in RebalanceMode
     }
     assert (turnovers[RebalanceMode.BUY_HOLD]
@@ -183,7 +183,7 @@ def test_buy_and_hold_matches_a_direct_computation(market):
     asset's own growth path."""
     R = market.returns_matrix()
     w = np.full(N_ASSETS, 1.0 / N_ASSETS)
-    path, _ = _portfolio_path(R, w, market.returns.index,
+    path, _ = portfolio_path(R, w, market.returns.index,
                               RebalanceMode.BUY_HOLD, 0.0)
 
     direct = (np.cumprod(1 + R, axis=0) @ w)[-1] - 1.0

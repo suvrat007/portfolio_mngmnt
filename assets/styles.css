@@ -225,6 +225,46 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
 .qf-empty h3 { font-size: 1rem; color: var(--ink); margin: .8rem 0 .3rem; font-weight: 600; }
 .qf-empty p  { font-size: .8125rem; color: var(--ink-muted); margin: 0; }
 
+/* --- markup that used to be inline in app.py ------------------------------ */
+
+/* The ticker label beside a weight input. */
+.qf-weight-symbol {
+  padding-top: .42rem;
+  font-size: .8125rem;
+  color: var(--ink);
+  font-weight: 520;
+}
+
+/* Running total of the weight inputs. Colour is a hint; the number is the
+   message, so it is always legible regardless of state. */
+.qf-alloc-total {
+  display: flex; justify-content: space-between;
+  font-size: .719rem; color: var(--ink-muted);
+  margin: .35rem 0 .5rem;
+}
+.qf-alloc-value { font-weight: 600; }
+.qf-alloc-value.is-ok  { color: var(--good); }
+.qf-alloc-value.is-off { color: #fab219; }
+
+/* Caption under a figure: pulled up against the plot it describes. */
+.qf-card-caption { margin-top: -.35rem; }
+
+/* Bulleted detail inside a callout. */
+.qf-note-list { margin: .35rem 0 0 1rem; }
+
+/* Empty-state glyph: recessive, it is not the message. */
+.qf-empty-icon { color: #3f3f46; }
+
+/* Page footer: provenance and the disclaimer. */
+.qf-footer {
+  font-size: .688rem;
+  color: #52525b;
+  border-top: 1px solid var(--border);
+  padding-top: .8rem;
+  margin-top: 1.2rem;
+  line-height: 1.7;
+}
+
 /* --- widgets -------------------------------------------------------------- */
 
 [data-testid="stSidebar"] label,
