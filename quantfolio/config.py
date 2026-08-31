@@ -125,7 +125,9 @@ DEFAULT_TICKERS: Final[list[str]] = [
 DEFAULT_RISK_FREE: Final[float] = 0.065
 
 DEFAULT_LOOKBACK_YEARS: Final[int] = 3
-DEFAULT_ROLLING_WINDOW: Final[int] = 30
+# Rolling-volatility defaults moved to
+# quantfolio/features/rolling_volatility/constants.py -- a feature owns its
+# own literals. This file keeps only what more than one feature shares.
 DEFAULT_VAR_CONFIDENCE: Final[float] = 0.95
 DEFAULT_N_PORTFOLIOS: Final[int] = 5_000
 DEFAULT_SEED: Final[int] = 20_260_808

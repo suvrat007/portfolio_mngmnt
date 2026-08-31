@@ -20,6 +20,12 @@ from . import engine
 from .config import MONTH_DAYS, TRADING_DAYS
 from .data import MarketData
 from .estimators import CovarianceEstimator, condition_number, estimate_covariance
+from .features.rolling_volatility import (
+    RollingVolatility,
+)
+from .features.rolling_volatility import (
+    compute as compute_rolling_volatility,
+)
 
 __all__ = [
     "Analytics",
@@ -99,10 +105,10 @@ class RiskStats:
     var_monthly: float
     cvar_monthly: float
     var_daily_benchmark: float
-    rolling_window: int
-    rolling_vol: pd.Series
-    rolling_vol_benchmark: pd.Series
-    rolling_vol_mean: float
+    #: Owned by quantfolio.features.rolling_volatility -- window, both
+    #: series and the period mean travel together rather than as four fields
+    #: that could drift apart.
+    rolling: RollingVolatility
     drawdown: pd.Series
     monthly_returns: pd.Series
     #: How many observations actually sit in the tail the VaR is measured from.
@@ -316,10 +322,7 @@ def _risk(port: np.ndarray, bench: np.ndarray, port_eq: np.ndarray,
         tail_m = 0
     tail_d = int((port <= -daily.var).sum())
 
-    window = int(min(window, port.size))
-    scale = np.sqrt(TRADING_DAYS)
-    roll = pd.Series(engine.rolling_std(port, window, 1) * scale, index=index)
-    roll_b = pd.Series(engine.rolling_std(bench, window, 1) * scale, index=index)
+    rolling = compute_rolling_volatility(port, bench, index, window)
 
     return RiskStats(
         confidence=confidence,
@@ -328,10 +331,7 @@ def _risk(port: np.ndarray, bench: np.ndarray, port_eq: np.ndarray,
         var_monthly=var_m,
         cvar_monthly=cvar_m,
         var_daily_benchmark=bench_daily.var,
-        rolling_window=window,
-        rolling_vol=roll,
-        rolling_vol_benchmark=roll_b,
-        rolling_vol_mean=float(np.nanmean(roll.to_numpy())),
+        rolling=rolling,
         drawdown=pd.Series(engine.drawdown(port_eq), index=index),
         monthly_returns=pd.Series(monthly),
         tail_count_daily=tail_d,

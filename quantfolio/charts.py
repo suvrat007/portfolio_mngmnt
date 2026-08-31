@@ -7,8 +7,6 @@ hairline solid grid; a 2px surface ring on overlapping markers.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -16,6 +14,11 @@ import plotly.graph_objects as go
 from .analytics import Analytics
 from .config import PALETTE as P
 from .config import THEME as T
+from .viz import Chart
+from .viz import base_layout as _base
+from .viz import endpoint_label as _endpoint_label
+from .viz import pct as _pct
+from .viz import style_axes as _axes
 
 __all__ = [
     "Chart",
@@ -25,85 +28,14 @@ __all__ = [
     "drawdown",
     "efficient_frontier",
     "risk_contribution",
-    "rolling_volatility",
     "var_distribution",
     "weight_donut",
 ]
 
 
-@dataclass(frozen=True)
-class Chart:
-    fig: go.Figure
-    table: pd.DataFrame
-    caption: str = ""
-
-
-# --------------------------------------------------------------------------- #
-# Shared chrome
-# --------------------------------------------------------------------------- #
-
-_HOVER = dict(
-    bgcolor=T.card_hover,
-    bordercolor=T.border_strong,
-    font=dict(color=T.ink, size=12, family=T.font),
-)
-
-
-def _base(height: int = 320, *, legend: bool = False, hovermode="x unified",
-          margin_l: int = 8, margin_b: int = 8) -> go.Layout:
-    """Layout every figure starts from; bottom margin holds the x-axis band."""
-    return go.Layout(
-        height=height,
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family=T.font, size=12, color=T.ink_secondary),
-        margin=dict(l=margin_l, r=16, t=28 if legend else 12, b=margin_b + 28),
-        hovermode=hovermode,
-        hoverlabel=_HOVER,
-        showlegend=legend,
-        legend=dict(
-            orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0,
-            bgcolor="rgba(0,0,0,0)", font=dict(color=T.ink_secondary, size=12),
-            itemsizing="constant",
-        ),
-        dragmode="pan",
-    )
-
-
-def _axes(fig: go.Figure, *, x_title: str = "", y_title: str = "",
-          y_tickformat: str | None = None, x_grid: bool = False,
-          y_grid: bool = True, zeroline: bool = False) -> go.Figure:
-    fig.update_xaxes(
-        title=dict(text=x_title, font=dict(size=11, color=T.ink_muted)),
-        showgrid=x_grid, gridcolor=T.grid, gridwidth=1,
-        showline=True, linecolor=T.axis, linewidth=1,
-        zeroline=False, ticks="outside", ticklen=4, tickcolor=T.axis,
-        tickfont=dict(size=11, color=T.ink_muted),
-        showspikes=False,
-    )
-    fig.update_yaxes(
-        title=dict(text=y_title, font=dict(size=11, color=T.ink_muted)),
-        showgrid=y_grid, gridcolor=T.grid, gridwidth=1,
-        showline=False, zeroline=zeroline, zerolinecolor=T.axis, zerolinewidth=1,
-        ticks="", tickfont=dict(size=11, color=T.ink_muted),
-        tickformat=y_tickformat,
-    )
-    return fig
-
-
-def _endpoint_label(fig: go.Figure, x, y, text: str, color: str,
-                    yshift: int = 0) -> None:
-    """Direct label on a series endpoint. Selective by design."""
-    fig.add_annotation(
-        x=x, y=y, text=f"<b>{text}</b>", showarrow=False,
-        xanchor="left", xshift=8, yshift=yshift,
-        font=dict(color=color, size=12, family=T.font),
-        bgcolor="rgba(0,0,0,0)",
-    )
-
-
-def _pct(v: float, digits: int = 1) -> str:
-    return "—" if not np.isfinite(v) else f"{v * 100:.{digits}f}%"
+# Chrome (Chart, _base, _axes, _endpoint_label, _pct) now lives in
+# `quantfolio.viz`, so a feature package can use it without importing this
+# module and its nine unrelated builders.
 
 
 # --------------------------------------------------------------------------- #
@@ -190,42 +122,7 @@ def drawdown(a: Analytics) -> Chart:
                  f"days to {perf.max_dd_trough.strftime('%d %b %Y')} — {recovered}.")
 
 
-def rolling_volatility(a: Analytics, benchmark_label: str) -> Chart:
-    """Annualised volatility over a trailing window, portfolio vs benchmark."""
-    r = a.risk
-    port = r.rolling_vol * 100.0
-    bench = r.rolling_vol_benchmark * 100.0
-
-    fig = go.Figure(layout=_base(260, legend=True))
-    fig.add_trace(go.Scatter(
-        x=bench.index, y=bench.to_numpy(), name=benchmark_label,
-        mode="lines", line=dict(color=P.series_2, width=1.5),
-        hovertemplate="%{y:.1f}%<extra>" + benchmark_label + "</extra>",
-    ))
-    fig.add_trace(go.Scatter(
-        x=port.index, y=port.to_numpy(), name="Portfolio",
-        mode="lines", line=dict(color=P.series_1, width=2),
-        hovertemplate="%{y:.1f}%<extra>Portfolio</extra>",
-    ))
-
-    # Period average. Solid hairline; a dashed rule would read as a threshold.
-    mean_pct = r.rolling_vol_mean * 100.0
-    fig.add_hline(y=mean_pct, line=dict(color=T.border_strong, width=1),
-                  annotation_text=f"avg {mean_pct:.1f}%",
-                  annotation_position="top left",
-                  annotation_font=dict(color=T.ink_muted, size=11))
-
-    _axes(fig, y_title=f"{r.rolling_window}-day annualised")
-    fig.update_yaxes(ticksuffix="%")
-
-    table = pd.DataFrame({
-        "Date": port.index.date,
-        "Portfolio (%)": port.to_numpy().round(2),
-        f"{benchmark_label} (%)": bench.to_numpy().round(2),
-    }).dropna()
-    return Chart(fig, table,
-                 f"Trailing {r.rolling_window}-day standard deviation, "
-                 f"annualised. Period average {mean_pct:.1f}%.")
+# rolling_volatility moved to quantfolio/features/rolling_volatility/.
 
 
 def var_distribution(a: Analytics) -> Chart:

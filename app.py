@@ -1,8 +1,3 @@
-"""Portfolio Risk Analytics -- Streamlit entry point: layout and wiring only.
-
-    streamlit run app.py
-"""
-
 from __future__ import annotations
 
 import datetime as dt
@@ -20,7 +15,6 @@ from quantfolio.config import (
     DEFAULT_LOOKBACK_YEARS,
     DEFAULT_N_PORTFOLIOS,
     DEFAULT_RISK_FREE,
-    DEFAULT_ROLLING_WINDOW,
     DEFAULT_SEED,
     DEFAULT_TICKERS,
     DEFAULT_VAR_CONFIDENCE,
@@ -33,6 +27,7 @@ from quantfolio.data import (
     normalise_weights,
     parse_tickers,
 )
+from quantfolio.features import rolling_volatility as rvol
 
 _FAVICON = Path(__file__).resolve().parent / "assets" / "favicon.png"
 
@@ -205,10 +200,7 @@ def sidebar() -> dict:
                 value=DEFAULT_VAR_CONFIDENCE,
                 format_func=lambda v: f"{v * 100:.1f}%",
             )
-            rolling_window = st.slider(
-                "Rolling volatility window (days)", min_value=10, max_value=120,
-                value=DEFAULT_ROLLING_WINDOW, step=5,
-            )
+            rolling_window = rvol.window_control()
             n_portfolios = st.select_slider(
                 "Monte-Carlo portfolios",
                 options=[1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000],
@@ -392,9 +384,7 @@ def section_risk(a: Analytics) -> None:
         _chart_card(charts.drawdown(a), "Drawdown over time", "trend-down-arrow",
                     key="dd")
     with right:
-        _chart_card(charts.rolling_volatility(a, a.benchmark_returns.name),
-                    f"Rolling {r.rolling_window}-day volatility", "activity",
-                    key="rvol")
+        rvol.render(a.risk.rolling, a.benchmark_returns.name, _chart_card)
 
     _chart_card(charts.var_distribution(a),
                 "Daily return distribution", "candles", key="var",
