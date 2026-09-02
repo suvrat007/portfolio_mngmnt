@@ -138,6 +138,13 @@ DEFAULT_SEED: Final[int] = 20_260_808
 #: provisional purely because it shares a calendar date with the fetch.
 SETTLEMENT_UTC_HOUR: Final[int] = 11
 
+#: How long a fetch stays authoritative. The coverage check asks whether the
+#: exchange calendar expects sessions the cache lacks -- but the vendor is often
+#: behind the calendar (its newest bar can be a day or two old), so that check
+#: alone made every render refetch and receive nothing new. This bounds it: if
+#: we asked recently, what they gave us is what they have.
+CACHE_COOLDOWN_HOURS: Final[int] = 6
+
 #: Calendar days of staleness tolerated before the cache is considered not to
 #: cover the requested window. Only used when the exchange calendar is absent.
 CACHE_STALENESS_DAYS: Final[int] = 5

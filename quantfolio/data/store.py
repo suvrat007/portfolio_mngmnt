@@ -33,7 +33,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..config import CACHE_STALENESS_DAYS, SETTLEMENT_UTC_HOUR
+from ..config import (
+    CACHE_COOLDOWN_HOURS,
+    CACHE_STALENESS_DAYS,
+    SETTLEMENT_UTC_HOUR,
+)
 from .calendar import expected_sessions
 from .types import PriceFetch
 
@@ -193,7 +197,12 @@ class PriceStore:
         idx = pd.DatetimeIndex(bars.index)
         if idx.min() > pd.Timestamp(start) + pd.Timedelta(days=7):
             return None                      # cache starts too late to cover the window
-        if _sessions_missing_at_end(idx.max().date(), end):
+        # Two conditions must agree before going back to the provider: the
+        # calendar expects sessions we lack, AND we have not asked recently.
+        # Without the second, a vendor lagging the calendar by a day makes
+        # every render refetch and receive nothing new.
+        if (_sessions_missing_at_end(idx.max().date(), end)
+                and not _asked_recently(bars)):
             return None                      # cache stops short of the window
 
         window = bars.loc[str(start):str(end)]
@@ -242,6 +251,18 @@ class PriceStore:
         path = self.manifests / f"{run_id}.json"
         path.write_text(json.dumps(manifest, indent=2, default=str), encoding="utf-8")
         return path
+
+
+def _asked_recently(window: pd.DataFrame) -> bool:
+    """Whether the newest row was ingested inside the cooldown window."""
+    ingested = window.get("_ingested_at")
+    if ingested is None or not len(ingested):
+        return False
+    last = pd.Timestamp(ingested.max())
+    if last.tzinfo is None:
+        last = last.tz_localize(dt.UTC)
+    return (pd.Timestamp.now(tz=dt.UTC) - last) < pd.Timedelta(
+        hours=CACHE_COOLDOWN_HOURS)
 
 
 def is_provisional(session: dt.date, fetched_at: dt.datetime) -> bool:

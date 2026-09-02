@@ -69,8 +69,8 @@ Every chart has a table view behind it — no value is reachable only by colour.
 | **A claim I disproved** | [`estimators.py`](quantfolio/estimators.py) | Shrinkage helps 1.6% at T/N=1.5 and **0.1% at T/N=12**. Shipped as an option, off by default, with the honest table in the README. |
 | **Two engines, one API** | [`engine.py`](quantfolio/engine.py) · [`cpp/`](cpp/) | C ABI + `ctypes`, no pybind11. Parity pinned by tests; CI fails if the core doesn't build. |
 
-Start with **[docs/data-flow.md](docs/data-flow.md)** — traces every number from
-network to screen with clickable line references.
+Start with **[docs/how-it-works.md](docs/how-it-works.md)** — a traced
+walkthrough with real values at every stage.
 
 ---
 
@@ -197,7 +197,8 @@ the core and **fails the job if it didn't build**, so they cannot skip green.
 
 | | |
 |---|---|
-| [docs/data-flow.md](docs/data-flow.md) | Every number traced from network to screen |
+| [docs/how-it-works.md](docs/how-it-works.md) | The logic: what each stage does to the data, and why |
+| [docs/data-flow.md](docs/data-flow.md) | The call graph: every number traced from network to screen |
 | [docs/deployment.md](docs/deployment.md) | Hosting options and why not serverless |
 | [docs/palette-validation.md](docs/palette-validation.md) | Recorded colour-validator output |
 
